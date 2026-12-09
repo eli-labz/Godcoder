@@ -134,6 +134,15 @@ fn default_profiles() -> Vec<ModelProfile> {
             &["adaptive"],
         ),
         profile_with_capabilities(
+            "MiniMax-M4",
+            "MiniMax-M4",
+            "minimax",
+            1_000_000,
+            true,
+            true,
+            &["adaptive"],
+        ),
+        profile_with_capabilities(
             "MiniMax-M3",
             "MiniMax-M3",
             "minimax",
@@ -321,7 +330,11 @@ mod tests {
         assert_eq!(flash.thinking, ["adaptive"]);
         let choices: Vec<_> = reg.list().into_iter().filter(|p| p.provider == "minimax")
             .map(|p| p.id.as_str()).collect();
-        assert_eq!(choices, ["MiniMax-M3.1-Flash", "MiniMax-M3"]);
+        assert_eq!(choices, ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"]);
+
+        let m4 = reg.get("MiniMax-M4").unwrap();
+        assert_eq!(m4.context_window, 1_000_000);
+        assert_eq!(m4.thinking, ["adaptive"]);
 
         let m3 = reg.get("MiniMax-M3").unwrap();
         assert_eq!(m3.context_window, 1_000_000);

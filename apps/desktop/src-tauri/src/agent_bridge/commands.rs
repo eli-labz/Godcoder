@@ -216,7 +216,7 @@ impl ProviderConfig {
             "minimax-global-chat" | "minimax-global-messages" |
             "minimax-cn-chat" | "minimax-cn-messages")
         {
-            vec!["MiniMax-M3.1-Flash".to_string(), "MiniMax-M3".to_string()]
+            vec!["MiniMax-M3.1-Flash".to_string(), "MiniMax-M4".to_string(), "MiniMax-M3".to_string()]
         } else {
             self.models.clone()
         }
@@ -260,6 +260,15 @@ fn minimax_model_meta() -> std::collections::HashMap<String, ModelMeta> {
         },
     );
     meta.insert(
+        "MiniMax-M4".to_string(),
+        ModelMeta {
+            context_length: Some(1_000_000),
+            supports_images: true,
+            supports_videos: true,
+            thinking: vec!["adaptive".to_string()],
+        },
+    );
+    meta.insert(
         "MiniMax-M3".to_string(),
         ModelMeta {
             context_length: Some(1_000_000),
@@ -289,7 +298,7 @@ fn minimax_provider(id: &str, label: &str, base_url: &str, wire_format: &str) ->
         label: label.to_string(),
         base_url: base_url.to_string(),
         api_key: String::new(),
-        models: vec!["MiniMax-M3.1-Flash".to_string(), "MiniMax-M3".to_string()],
+        models: vec!["MiniMax-M3.1-Flash".to_string(), "MiniMax-M4".to_string(), "MiniMax-M3".to_string()],
         model_meta: minimax_model_meta(),
         supports_images: false,
         supports_videos: false,
@@ -484,7 +493,7 @@ mod provider_preset_tests {
             assert_eq!(preset.base_url, base_url);
             assert_eq!(preset.wire_format.as_deref(), Some(wire_format));
             assert_eq!(preset.provider(), provider);
-            assert_eq!(preset.models, ["MiniMax-M3.1-Flash", "MiniMax-M3"]);
+            assert_eq!(preset.models, ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"]);
             let flash = &preset.model_meta["MiniMax-M3.1-Flash"];
             assert_eq!(flash.context_length, Some(1_000_000));
             assert!(flash.supports_images && flash.supports_videos);
@@ -540,7 +549,7 @@ mod provider_preset_tests {
         let loaded = provider_by_id(&state, &preset_id()).unwrap();
         assert_eq!(loaded.models, ["MiniMax-M2.7", "custom-model"]);
         assert_eq!(loaded.base_url, "https://custom.example/v1");
-        assert_eq!(loaded.model_choices(), ["MiniMax-M3.1-Flash", "MiniMax-M3"]);
+        assert_eq!(loaded.model_choices(), ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"]);
         assert_eq!(default_session_model(&state).unwrap().model, "MiniMax-M2.7");
         assert_eq!(resolve_ref(&state, selection.compaction.as_ref().unwrap()).unwrap().1, "custom-model");
         assert_eq!(provider_to_llm_config(&loaded, "MiniMax-M2.7").model, "MiniMax-M2.7");
@@ -575,7 +584,7 @@ mod provider_preset_tests {
             Mock::given(method("POST")).and(path(endpoint))
                 .respond_with(ResponseTemplate::new(200).set_body_string(stream)
                     .insert_header("content-type", "text/event-stream"))
-                .expect(4).mount(&server).await;
+                .expect(5).mount(&server).await;
             // Only the host is replaced; each preset's production path survives.
             let suffix = if messages_protocol { "/anthropic" } else { "/v1" };
             preset.base_url = format!("{}{suffix}", server.uri());
@@ -593,7 +602,7 @@ mod provider_preset_tests {
             }).unwrap();
             let default_model = default_session_model(&state).unwrap();
             assert_eq!(default_model.model, "MiniMax-M3.1-Flash");
-            for model in [default_model.model.as_str(), "MiniMax-M3", "MiniMax-M2.7", "custom-model"] {
+            for model in [default_model.model.as_str(), "MiniMax-M4", "MiniMax-M3", "MiniMax-M2.7", "custom-model"] {
                 let reference = ModelRef { provider_id: preset.id.clone(), model: model.into() };
                 let (resolved, model) = resolve_ref(&state, &reference).unwrap();
                 let config = provider_to_llm_config(&resolved, &model);
@@ -605,10 +614,10 @@ mod provider_preset_tests {
                 LlmClient::new(config).chat_completion(&[message], &[], &tx, "fixture", None).await.unwrap();
             }
             let requests = server.received_requests().await.unwrap();
-            for (request, model) in requests.iter().zip(["MiniMax-M3.1-Flash", "MiniMax-M3", "MiniMax-M2.7", "custom-model"]) {
+            for (request, model) in requests.iter().zip(["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3", "MiniMax-M2.7", "custom-model"]) {
                 let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
                 assert_eq!(body["model"], model);
-                if matches!(model, "MiniMax-M3.1-Flash" | "MiniMax-M3") {
+                if matches!(model, "MiniMax-M3.1-Flash" | "MiniMax-M4" | "MiniMax-M3") {
                     assert_eq!(body["thinking"], serde_json::json!({"type": "adaptive"}));
                 } else {
                     assert!(body.get("thinking").is_none());
