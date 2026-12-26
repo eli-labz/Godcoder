@@ -36,10 +36,13 @@ impl CacheControl {
 
 // ── Request types ──
 
+/// A Chat Completions request built from ordinary session messages.
+pub type ChatCompletionRequest = WireChatCompletionRequest<ChatMessage>;
+
 #[derive(Debug, Serialize)]
-pub struct ChatCompletionRequest {
+pub struct WireChatCompletionRequest<M> {
     pub model: String,
-    pub messages: Vec<ChatMessage>,
+    pub messages: Vec<M>,
     pub stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stream_options: Option<StreamOptions>,
@@ -298,6 +301,8 @@ pub struct ChunkDelta {
     pub tool_calls: Option<Vec<ToolCallChunk>>,
     /// Thinking text delta from Anthropic via gateway.
     pub thinking: Option<String>,
+    /// MiniMax Chat Completions sends its separate reasoning in this field.
+    pub reasoning_content: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

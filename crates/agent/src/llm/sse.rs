@@ -116,6 +116,16 @@ pub async fn parse_sse_stream(
     session_id: &str,
     cancel_token: Option<&CancellationToken>,
 ) -> Result<LlmResponse, AgentError> {
+    parse_model_sse_stream(stream, event_tx, session_id, cancel_token, false).await
+}
+
+pub(super) async fn parse_model_sse_stream(
+    stream: impl futures::Stream<Item = Result<Bytes, reqwest::Error>> + Unpin,
+    event_tx: &mpsc::Sender<AgentEvent>,
+    session_id: &str,
+    cancel_token: Option<&CancellationToken>,
+    minimax_reasoning: bool,
+) -> Result<LlmResponse, AgentError> {
     let mut reader = SseLineReader::new(stream);
     let mut accumulated_text = String::new();
     let mut accumulated_thinking = String::new();
@@ -174,7 +184,12 @@ pub async fn parse_sse_stream(
         }
 
         // Accumulate thinking text
-        if let Some(ref thinking) = choice.delta.thinking {
+        let thinking = if minimax_reasoning {
+            choice.delta.reasoning_content.as_ref().or(choice.delta.thinking.as_ref())
+        } else {
+            choice.delta.thinking.as_ref()
+        };
+        if let Some(thinking) = thinking {
             if !thinking.is_empty() {
                 accumulated_thinking.push_str(thinking);
                 let _ = event_tx

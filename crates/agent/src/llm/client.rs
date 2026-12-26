@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 use crate::error::AgentError;
 use crate::types::AgentEvent;
 use super::anthropic;
-use super::sse::parse_sse_stream;
+use super::sse::parse_model_sse_stream;
 use super::types::*;
 
 /// Trait for LLM providers — allows mocking in tests.
@@ -91,6 +91,15 @@ impl LlmPolicy {
             header_timeout_ms: Some(15_000),
         }
     }
+}
+
+/// Keep session history in its original format and adapt the reasoning key on the wire.
+#[derive(Debug, serde::Serialize)]
+struct OpenAIWireMessage {
+    #[serde(flatten)]
+    message: ChatMessage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_content: Option<String>,
 }
 
 /// Configuration for the LLM HTTP client.
@@ -222,9 +231,24 @@ impl LlmClient {
             }
         }
 
-        let request_body = ChatCompletionRequest {
+        let minimax_reasoning = matches!(
+            self.config.model.as_str(),
+            "MiniMax-M4" | "MiniMax-M3.1-Flash"
+        );
+        let wire_messages = sanitized_messages
+            .into_iter()
+            .map(|mut message| {
+                let reasoning_content = if minimax_reasoning && message.role == "assistant" {
+                    message.thinking.take()
+                } else {
+                    None
+                };
+                OpenAIWireMessage { message, reasoning_content }
+            })
+            .collect();
+        let request_body = WireChatCompletionRequest {
             model: self.config.model.clone(),
-            messages: sanitized_messages,
+            messages: wire_messages,
             stream: true,
             stream_options: Some(StreamOptions {
                 include_usage: true,
@@ -297,7 +321,7 @@ impl LlmClient {
 
         log::info!("[LLM] Streaming response started (status {})", status);
         let byte_stream = response.bytes_stream();
-        parse_sse_stream(byte_stream, event_tx, session_id, cancel_token).await
+        parse_model_sse_stream(byte_stream, event_tx, session_id, cancel_token, minimax_reasoning).await
     }
 
     /// Anthropic Messages API path. Builds the native `/v1/messages` request
